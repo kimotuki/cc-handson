@@ -174,9 +174,10 @@
       <li><a href="#wait">4. 手順3：初期化を待つ</a></li>
       <li><a href="#bun">5. 手順4：Bun を入れてソースから起動する</a></li>
       <li><a href="#webui">6. 手順5：Web UI をブラウザで開く</a></li>
-      <li><a href="#commands">7. よく使うコマンド</a></li>
-      <li><a href="#trouble">8. トラブルシューティング</a></li>
-      <li><a href="#cleanup">9. 後片付け：Codespace の停止・削除</a></li>
+      <li><a href="#cicd">7. 発展：develop へのマージで自動反映（CI/CD）</a></li>
+      <li><a href="#commands">8. よく使うコマンド</a></li>
+      <li><a href="#trouble">9. トラブルシューティング</a></li>
+      <li><a href="#cleanup">10. 後片付け：Codespace の停止・削除</a></li>
     </ol>
   </nav>
 
@@ -190,6 +191,7 @@
         <span class="badge">Codespaces</span>
         <span class="badge">Bun</span>
         <span class="badge">Web UI</span>
+        <span class="badge">CI/CD</span>
       </div>
     </header>
 
@@ -264,7 +266,7 @@
       </figure>
       <div class="callout tip">
         <strong>💡 課金の表示</strong>
-        画面下部の「Codespace usage for this repository is paid for by &lt;自分のアカウント&gt;」は、利用時間が自分のアカウントの枠から消費されることを示す。使い終わったら 9章の手順で停止・削除する。
+        画面下部の「Codespace usage for this repository is paid for by &lt;自分のアカウント&gt;」は、利用時間が自分のアカウントの枠から消費されることを示す。使い終わったら 10章の手順で停止・削除する。
       </div>
     </section>
 
@@ -340,8 +342,115 @@
       </ul>
     </section>
 
+    <section id="cicd">
+      <h2 class="step"><span class="step-num">7</span>発展：develop へのマージで自動反映（CI/CD）</h2>
+      <p>ここまでは、ソースを変えるたびに Codespace のターミナルでサーバーを止めて起動し直していた。この章では <strong><code class="inline">develop</code> ブランチにマージされたら、GitHub Actions がビルドとチェックを行い（CI）、通ったコミットだけを Codespace が自動で取り込んで <code class="inline">bun install</code> と Web UI の再起動まで行う（CD）</strong> 仕組みを作る。Codespace 側で使うのは、<code class="inline">bun --watch</code>（ソースが変わったらサーバーを自動で再起動する Bun の機能）と、1行の <code class="inline">git pull</code> ループだけ。</p>
+      <h3>仕組み</h3>
+      <table>
+        <tr><th>#</th><th>どこで</th><th>何が起きるか</th></tr>
+        <tr><td>①</td><td>GitHub</td><td>PR を <code class="inline">develop</code> にマージする（＝ <code class="inline">develop</code> に push される）</td></tr>
+        <tr><td>②</td><td>GitHub Actions（CI）</td><td><code class="inline">bun install</code> → 型チェック → Biome → CLI の起動確認。どれかが失敗したらここで止まる</td></tr>
+        <tr><td>③</td><td>GitHub Actions</td><td>CI が通ったコミットを <code class="inline">ci-passed</code> ブランチに進める（「デプロイしてよいコミット」の目印）</td></tr>
+        <tr><td>④</td><td>Codespace（CD）</td><td>ループが30秒ごとに <code class="inline">ci-passed</code> を <code class="inline">git pull</code> → <code class="inline">bun install</code>。ソースが変わると <code class="inline">bun --watch</code> が Web UI サーバーを自動で再起動する</td></tr>
+        <tr><td>⑤</td><td>ブラウザ</td><td>Web UI のタブを再読み込み（F5）すると新しいコードの画面になる</td></tr>
+      </table>
+      <div class="callout tip">
+        <strong>💡 なぜ Actions から Codespace に直接デプロイしないのか</strong>
+        Codespace は外から接続を受け付けないので、Actions から「pull して再起動せよ」と指示するには <code class="inline">gh codespace ssh</code> と codespace 権限つきの個人アクセストークン（PAT）が要り、Codespace が停止中だと失敗する。ここでは Codespace 側から GitHub を見に行く <strong>pull 型</strong> にして、トークンの追加発行なしで済ませる。Codespace が受け取るのは CI を通ったコミットだけなので、壊れたコードで Web UI が落ちることもない。
+      </div>
+
+      <h3>7-1. develop ブランチを作る</h3>
+      <p>ローカルの clone（Section 2 で <code class="inline">gh repo clone</code> した自分の fork。まだなら <code class="inline">gh repo clone &lt;自分のアカウント&gt;/Backlog.md-handson</code>）で、<code class="inline">main</code> から <code class="inline">develop</code> を作って push する。</p>
+<pre><span class="prompt">$</span> git switch main &amp;&amp; git pull
+<span class="prompt">$</span> git switch -c develop
+<span class="prompt">$</span> git push -u origin develop</pre>
+
+      <h3>7-2. fork の GitHub Actions を有効にする</h3>
+      <p>fork したリポジトリでは Actions が既定で止まっている。自分の fork の <strong>Actions</strong> タブを開き、<strong>I understand my workflows, go ahead and enable them</strong> を押す。</p>
+      <div class="callout warn">
+        <strong>⚠️ 既存の CI も動き出す</strong>
+        Backlog.md には元から <code class="inline">.github/workflows/ci.yml</code>（<code class="inline">main</code> への push と全 PR で、Linux / macOS / Windows のテストを実行）がある。有効化すると <code class="inline">develop</code> 宛ての PR でもこれが走り、数分〜十数分かかる。この章の自動反映は次に作る <code class="inline">develop-cicd.yml</code> だけで動くので、既存 CI の完了を待つ必要はない。
+      </div>
+
+      <h3>7-3. ワークフローを追加する</h3>
+      <p>ローカルの Claude Code にワークフローのファイルを作らせ、<code class="inline">develop</code> に push する。</p>
+      <div class="prompt-box">
+        <span class="label">Claude Code への指示例</span>
+        <p>develop ブランチへの push で動く GitHub Actions のワークフロー .github/workflows/develop-cicd.yml を作って。ci ジョブで bun install --frozen-lockfile、bun run check:types、bun run check、bun src/cli.ts --version を実行し、成功したら promote ジョブでそのコミットを ci-passed ブランチに force push して。作ったら develop にコミットして push して。</p>
+      </div>
+      <p>出来上がりの例は次のとおり（Claude Code の出力がこれと違っても、同じ動きになっていればよい）。</p>
+<pre><span class="comment"># .github/workflows/develop-cicd.yml</span>
+name: develop CI/CD
+
+on:
+  push:
+    branches: [develop]
+
+concurrency:
+  group: develop-cicd
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: build-and-check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.4
+      - run: bun install --frozen-lockfile
+      - run: bun run check:types
+      - run: bun run check
+      - run: bun src/cli.ts --version
+
+  promote:
+    name: promote-to-ci-passed
+    needs: ci
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - run: git push --force origin HEAD:refs/heads/ci-passed</pre>
+      <p>push したら自分の fork の <strong>Actions</strong> タブを開き、<strong>develop CI/CD</strong> の2つのジョブ（build-and-check → promote-to-ci-passed）が緑になることを確認する。ブランチ一覧に <code class="inline">ci-passed</code> が現れれば準備完了。</p>
+
+      <h3>7-4. Codespace で自動反映を始める</h3>
+      <p>Codespace のターミナルで、手順4 で起動したサーバーを Ctrl+C で止める。次に <code class="inline">develop</code> に切り替え、Web UI を <code class="inline">bun --watch</code> 付きで起動し直す。</p>
+<pre><span class="prompt">$</span> git fetch origin
+<span class="prompt">$</span> git switch develop
+<span class="prompt">$</span> bun --watch src/cli.ts browser --no-open</pre>
+      <p>ターミナルの＋ボタンで2つ目のターミナルを開き、CI を通ったコミットを取り込み続けるループを動かす。</p>
+<pre><span class="prompt">$</span> while sleep 30; do git pull -q --ff-only origin ci-passed &amp;&amp; bun install; done</pre>
+      <table>
+        <tr><th>コマンド</th><th>やっていること</th></tr>
+        <tr><td><code class="inline">bun --watch src/cli.ts browser --no-open</code></td><td>手順4 の <code class="inline">bun run cli browser --no-open</code> と同じ起動に <code class="inline">--watch</code> を付けたもの。読み込んでいるソース（Web 画面のファイルも含む）が変わると、Bun がプロセスごと再起動する。ポート 6420 は変わらないので、6章で開いたタブはそのまま使える</td></tr>
+        <tr><td><code class="inline">while sleep 30; do … done</code></td><td>30秒ごとに <code class="inline">ci-passed</code> を早送りで pull し、続けて <code class="inline">bun install</code> で依存をそろえる。新しいコミットが無ければ何も変わらない</td></tr>
+      </table>
+      <p>止めるときは、それぞれのターミナルで Ctrl+C を押す。</p>
+
+      <h3>7-5. 動作確認：PR をマージして自動反映させる</h3>
+      <ol>
+        <li>ローカルで <code class="inline">develop</code> から作業ブランチを切り、Claude Code に Web UI で目に見える小さな変更（例：画面の見出しの文言を変える）をさせてコミット・push する</li>
+        <li><code class="inline">develop</code> 宛ての PR を作ってマージする。fork では PR の宛先が fork 元にならないよう、リポジトリを明示する<br><code class="inline">gh pr create --repo &lt;自分のアカウント&gt;/Backlog.md-handson --base develop --fill</code><br><code class="inline">gh pr merge --repo &lt;自分のアカウント&gt;/Backlog.md-handson --merge</code></li>
+        <li>Actions の <strong>develop CI/CD</strong> が緑になるのを待つ（1〜2分）</li>
+        <li>30秒以内に、2つ目のターミナルに <code class="inline">bun install</code> の出力が出て、1つ目のターミナルでサーバーが再起動する（「running at http://127.0.0.1:6420」がもう一度出る）</li>
+        <li>Web UI のタブを再読み込み（F5）すると、変更が反映されている</li>
+      </ol>
+      <div class="callout tip">
+        <strong>💡 タブの再読み込みも自動にしたいなら</strong>
+        今の Web UI（<code class="inline">src/web/App.tsx</code>）は、サーバーが再起動して WebSocket が切れても再接続しないため、タブの再読み込みは手動になる。「WebSocket が切れたら数秒おきに再接続を試み、つながったらページを再読み込みする」機能を Claude Code に実装させ、それをこの CI/CD で反映してみるのは、ちょうどよい練習題材になる。
+      </div>
+      <div class="callout warn">
+        <strong>⚠️ 自動反映は Codespace が動いている間だけ</strong>
+        Codespace が自動停止（既定 30分）すると、2つのコマンドも止まる。再開したら 7-4 の2つのコマンドを起動し直す。停止中にマージされた分は、最初の pull でまとめて取り込まれる。
+      </div>
+    </section>
+
     <section id="commands">
-      <h2 class="step"><span class="step-num">7</span>よく使うコマンド</h2>
+      <h2 class="step"><span class="step-num">8</span>よく使うコマンド</h2>
       <p>すべてリポジトリのルート（<code class="inline">/workspaces/&lt;リポジトリ名&gt;</code>）で実行する。<code class="inline">bun run cli</code> の後ろに書いた引数は、そのまま <code class="inline">src/cli.ts</code> に渡る。</p>
       <table>
         <tr><th>目的</th><th>コマンド</th></tr>
@@ -363,7 +472,7 @@
     </section>
 
     <section id="trouble">
-      <h2 class="step"><span class="step-num">8</span>トラブルシューティング</h2>
+      <h2 class="step"><span class="step-num">9</span>トラブルシューティング</h2>
       <table>
         <tr><th>症状</th><th>対処</th></tr>
         <tr><td><code class="inline">bun: command not found</code></td><td><code class="inline">export PATH="$HOME/.bun/bin:$PATH"</code> を実行する。または新しいターミナル（＋ボタン）を開く</td></tr>
@@ -372,11 +481,15 @@
         <tr><td>ポート 6420 が使用中と言われる</td><td>前回のサーバーが残っている。<code class="inline">bun run cli browser --no-open --port 6421</code> のように別ポートで起動するか、<code class="inline">pkill -f "src/cli.ts browser"</code> で止める</td></tr>
         <tr><td>しばらく放置したら Codespace が止まった</td><td>アイドル状態が続くと自動停止する（既定 30分）。再開すれば Bun も作業内容も残っている。消えるのはコンテナを rebuild したときだけ</td></tr>
         <tr><td><code class="inline">bun install</code> で husky のエラー</td><td>git リポジトリの外で実行している。<code class="inline">cd /workspaces/&lt;リポジトリ名&gt;</code> してから実行する</td></tr>
+        <tr><td>develop に push しても Actions が動かない</td><td>fork の Actions が無効のまま。7-2 の手順で有効にする。ワークフローのファイルが <code class="inline">develop</code> ブランチ上の <code class="inline">.github/workflows/</code> にあるかも確認する</td></tr>
+        <tr><td>promote ジョブが 403 で失敗する</td><td>fork の Settings › Actions › General の Workflow permissions を確認する。組織の設定で書き込みが禁止されている場合は「Read and write permissions」を選べないので、個人アカウントの fork で行う</td></tr>
+        <tr><td>依存を追加する変更の反映後、Web UI がエラーで止まった</td><td>pull 直後、<code class="inline">bun install</code> が終わる前に <code class="inline">bun --watch</code> が再起動したため。1つ目のターミナルで Ctrl+C し、<code class="inline">bun --watch src/cli.ts browser --no-open</code> を実行し直す</td></tr>
+        <tr><td>pull ループが「Not possible to fast-forward」などのエラーを出す</td><td>Codespace 側の <code class="inline">develop</code> に未 push のコミットや変更がある。コードの修正はローカルで行い、Codespace では <code class="inline">git status</code> で確認して <code class="inline">git reset --hard origin/develop</code> で揃える（Codespace 上の変更は消える）</td></tr>
       </table>
     </section>
 
     <section id="cleanup">
-      <h2 class="step"><span class="step-num">9</span>後片付け：Codespace の停止・削除</h2>
+      <h2 class="step"><span class="step-num">10</span>後片付け：Codespace の停止・削除</h2>
       <ul>
         <li>作業を中断するときは、ブラウザのタブを閉じるだけでよい（しばらくすると自動停止する）。手動で止めるなら、画面左下の <strong>Codespaces</strong> メニューから「Stop Current Codespace」</li>
         <li>使い終わったら <a href="https://github.com/codespaces" target="_blank" rel="noopener">github.com/codespaces</a> を開き、該当の Codespace の「…」から <strong>Delete</strong> する。停止中の Codespace もストレージ分の枠を消費する</li>
