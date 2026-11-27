@@ -439,10 +439,6 @@ jobs:
         <li>30秒以内に、2つ目のターミナルに <code class="inline">bun install</code> の出力が出て、1つ目のターミナルでサーバーが再起動する（「running at http://127.0.0.1:6420」がもう一度出る）</li>
         <li>Web UI のタブを再読み込み（F5）すると、変更が反映されている</li>
       </ol>
-      <div class="callout tip">
-        <strong>💡 タブの再読み込みも自動にしたいなら</strong>
-        今の Web UI（<code class="inline">src/web/App.tsx</code>）は、サーバーが再起動して WebSocket が切れても再接続しないため、タブの再読み込みは手動になる。「WebSocket が切れたら数秒おきに再接続を試み、つながったらページを再読み込みする」機能を Claude Code に実装させ、それをこの CI/CD で反映してみるのは、ちょうどよい練習題材になる。
-      </div>
       <div class="callout warn">
         <strong>⚠️ 自動反映は Codespace が動いている間だけ</strong>
         Codespace が自動停止（既定 30分）すると、2つのコマンドも止まる。再開したら 7-4 の2つのコマンドを起動し直す。停止中にマージされた分は、最初の pull でまとめて取り込まれる。
