@@ -180,6 +180,7 @@
       <li style="list-style:none;"><a href="#appendix-worktree">付録B. git worktree で並行開発</a></li>
       <li style="list-style:none;"><a href="#appendix">付録C. Claude Code の Projects</a></li>
       <li style="list-style:none;"><a href="#appendix-autonomous">付録D. Backlog.md と Claude Code による自律開発</a></li>
+      <li style="list-style:none;"><a href="#appendix-ship">付録E. /ship で PR をマージ可能な状態まで任せる</a></li>
     </ol>
   </nav>
 
@@ -1009,6 +1010,105 @@ echo "完了。auto-dev-report.md とかんばんを確認してください"</p
         <li><a href="https://github.com/MrLesk/Backlog.md#working-with-ai-agents" target="_blank" rel="noopener">Backlog.md — README「Working with AI agents」</a></li>
         <li><a href="https://github.com/MrLesk/Backlog.md/blob/main/CLI-INSTRUCTIONS.md" target="_blank" rel="noopener">Backlog.md — CLI-INSTRUCTIONS.md</a></li>
         <li><a href="https://code.claude.com/docs/en/headless" target="_blank" rel="noopener">Claude Code ドキュメント — ヘッドレスモード</a></li>
+      </ul>
+    </section>
+
+    <section id="appendix-ship">
+      <h2 class="step"><span class="step-num">付</span>付録E：/ship — PR を出してからマージできる状態になるまでを Claude Code に任せる</h2>
+      <p>2章では「レビュー → PR 作成 → CI の確認 → レビューコメントへの対応」を、人がその都度 Claude に頼んで進めた。<code class="inline">/ship</code> は、このうち <strong>PR を出してからマージできる状態になるまで</strong> を1コマンドで引き受ける Claude Code の組み込みコマンド。マージだけは人が行う。</p>
+
+      <h3>E-1. /ship がやること</h3>
+      <table>
+        <tr><th>段階</th><th>内容</th></tr>
+        <tr><td>① PR</td><td>変更をコミットして push し、PR が無ければ作る</td></tr>
+        <tr><td>② レビュー</td><td><code class="inline">/code-review</code> で自分の変更をレビューし、妥当な指摘を直す</td></tr>
+        <tr><td>③ 見張り</td><td>CI の失敗・main との競合・レビュアーのコメント・②の指摘に対応し、修正を push する。PR がマージかクローズされるまで、最長 <strong>7日間</strong> 続く</td></tr>
+        <tr><td>④ マージ</td><td>PR の準備ができたら <strong>人がマージする</strong></td></tr>
+      </table>
+      <ul>
+        <li>見張りの間、Claude Code はマージ・承認・自動マージの有効化・force push にあたる <code class="inline">gh</code> / <code class="inline">git</code> コマンドをブロックする。ただしブランチの保護ルールで「他の人の承認なしにマージできる」状態だとマージに至る可能性があると公式ドキュメントも注意しているので、<code class="inline">main</code> には <strong>レビュー必須のブランチ保護</strong> を掛けておく</li>
+        <li>見張りは <code class="inline">/tasks</code> に <code class="inline">/steward --tend</code> という名前のタスクとして表示される</li>
+        <li><code class="inline">/ship</code> は確認なしで始まる。コミットと push の前に数秒だけ、<code class="inline">Esc</code> で取り消せる時間がある</li>
+      </ul>
+      <p><strong>使うための条件</strong></p>
+      <ul>
+        <li>Claude Code <strong>v2.1.330 以降</strong>（<code class="inline">claude --version</code> で確認）、GitHub CLI 2.63 以降で <code class="inline">gh auth login</code> 済み、git 2.38 以降</li>
+        <li>GitHub のリモートがあるローカルの clone で、<strong>ターミナルの CLI から</strong> 実行する（クラウドのセッションには無い。Windows はネイティブでは見張りが動かないので WSL を使う）</li>
+        <li>見張りの間は <strong>セッションを開いたまま・PC をスリープさせず・PR のブランチをチェックアウトしたまま</strong> にする。ターミナルを閉じると見張りは終わり、<code class="inline">claude --continue</code> で会話を再開しても見張りは戻らない</li>
+      </ul>
+
+      <h3>E-2. 引数</h3>
+<pre>/ship [effort レベル] [PR 番号または URL] [+bot 名]</pre>
+      <table>
+        <tr><th>引数</th><th>意味</th></tr>
+        <tr><td><code class="inline">low</code> 〜 <code class="inline">max</code></td><td>②のレビューの深さ（<code class="inline">low</code> / <code class="inline">medium</code> / <code class="inline">high</code> / <code class="inline">xhigh</code> / <code class="inline">max</code>。既定は <code class="inline">high</code>）。先頭に書く</td></tr>
+        <tr><td>PR 番号・URL</td><td>既存の PR を対象にする</td></tr>
+        <tr><td><code class="inline">+&lt;bot 名&gt;</code></td><td>指定した bot のコメントも読む（既定では、人のコメントと Claude の bot 以外の bot は読まない）</td></tr>
+        <tr><td><code class="inline">stop</code></td><td>見張りを止める（<code class="inline">/ship stop</code>）</td></tr>
+      </table>
+      <ul>
+        <li><strong>draft PR と PR テンプレートには対応していない</strong>。base ブランチを選ぶオプションも無い。これらが必要なときは、先に自分で PR を作ってから <code class="inline">/ship &lt;PR 番号&gt;</code> を実行する</li>
+      </ul>
+
+      <h3>E-3. 試してみる — 2章のフローを /ship で回す</h3>
+      <p>2章と同じく自分の fork（<code class="inline">&lt;自分のアカウント&gt;/Backlog.md-handson</code>）で行う。</p>
+      <p><strong>1. Issue を作ってブランチで実装する</strong>（2-2・2-3 と同じ）</p>
+      <div class="prompt-box">
+        <span class="label">あなたの指示</span>
+        <p>「タスク一覧の表示で、優先度が high のタスクに印を付けたい」という Issue を gh で作成して、対応するブランチを切って実装して</p>
+      </div>
+      <p><strong>2. PR を作る</strong>。<code class="inline">Closes #&lt;番号&gt;</code> を PR 本文に入れたいので、PR は先に頼んで作る</p>
+      <div class="prompt-box">
+        <span class="label">あなたの指示</span>
+        <p>Issue #&lt;番号&gt; を closes する PR を作成して</p>
+      </div>
+      <p><strong>3. /ship で見張りを始める</strong></p>
+<pre>/ship &lt;PR 番号&gt;</pre>
+      <ul>
+        <li>Claude が <code class="inline">/code-review</code> でレビューし、妥当な指摘を直して push する。fork の Actions を有効にしていれば（<a href="backlog-md.html#cicd">Backlog.md 環境</a> 7-2）既存の CI が走り、失敗すれば Claude がログを読んで直す</li>
+        <li>承認モード（Section 1 3-4）が Default や Accept Edits だと、Claude は許可を求めるたびに止まって待つ。席を外すなら <strong>Auto</strong> にしておく（2026年8月14日以降に始めたセッションは既定で Auto）。Plan Mode では見張りが始まらない</li>
+      </ul>
+      <p><strong>4. ペアの人にレビューしてもらう</strong>。PR にコメントが付くと、見張り中の Claude が読んで修正し、push してコメントに返信する</p>
+      <div class="callout warn">
+        <strong>⚠️ 書き込み権限の無い人のコメントは読まない</strong>
+        <code class="inline">/ship</code> が読むのは <strong>自分と、そのリポジトリへの書き込み権限を持つ人</strong> のコメントだけ。ペアの人のコメントを読ませるには、自分の fork の Settings → Collaborators でペアの人を追加しておく。追加していないと「1 comment not read (no write access, or a bot that you haven't named)」と表示され、そのコメントは読まれない。
+      </div>
+      <p><strong>5. マージする</strong>（人）。内容を確認し、GitHub の画面か <code class="inline">gh pr merge</code> でマージすると、見張りは自動で終わる</p>
+<pre><span class="prompt">$</span> gh pr merge &lt;PR 番号&gt; --merge</pre>
+
+      <h3>E-4. /steward — 見張りだけを始める</h3>
+      <p><code class="inline">/steward</code> は <code class="inline">/ship</code> の①②（コミット・push・PR 作成・レビュー）を飛ばし、③の見張りだけを始める。</p>
+      <ul>
+        <li>すでに出してある自分の PR を見張らせたいとき</li>
+        <li>見張りが途中で止まったとき（ターミナルを閉じた、7日たった など）に再開するとき</li>
+      </ul>
+<pre>/steward &lt;PR 番号&gt;</pre>
+      <ul>
+        <li>組織が管理するクラウドの「PR Steward」とは別物。<code class="inline">/steward</code> は自分のセッションの中で動き、自分の利用枠を使う</li>
+      </ul>
+
+      <h3>E-5. 見張りが止まるとき・注意点</h3>
+      <table>
+        <tr><th>止まるきっかけ</th><th>補足</th></tr>
+        <tr><td>PR がマージ・クローズされた</td><td>通常の終わり方</td></tr>
+        <tr><td>7日たった</td><td>続けるなら <code class="inline">/steward</code> で再開する</td></tr>
+        <tr><td><code class="inline">/ship stop</code>・<code class="inline">/steward stop</code>、または <code class="inline">Esc</code> / <code class="inline">Ctrl+C</code></td><td><code class="inline">Esc</code> / <code class="inline">Ctrl+C</code> は1回で確認なしに止まる</td></tr>
+        <tr><td>ブランチの切り替え、git の設定変更</td><td>見張り中は別のブランチで作業しない。並行作業は worktree（付録B）で</td></tr>
+        <tr><td><code class="inline">/clear</code>・<code class="inline">/resume</code>・<code class="inline">/branch</code>、<code class="inline">/loop</code> の開始</td><td>同じセッションで別の作業を始めると止まる</td></tr>
+        <tr><td>エラー、許可の拒否、利用上限</td><td>原因を直して <code class="inline">/steward</code> で再開する</td></tr>
+      </table>
+      <ul>
+        <li><strong>ハンズオンが終わったら <code class="inline">/ship stop</code> で止める</strong>。見張りは最長7日続き、その間も利用枠を使う</li>
+        <li><strong>PR のコメントは信頼できない入力</strong>。書き込み権限を持つ人のコメントしか読まないのはそのため。bot のコメントを読ませる <code class="inline">+&lt;bot 名&gt;</code> は、信頼できる bot にだけ使う</li>
+        <li><strong>マージは人の仕事</strong>として残す。<code class="inline">main</code> のブランチ保護（レビュー必須）を掛け、自動マージは有効にしない</li>
+        <li>チームで使わせたくない場合は、managed settings の <code class="inline">skillOverrides</code> で <code class="inline">"ship-local": "off"</code>・<code class="inline">"steward": "off"</code> にするか、環境変数 <code class="inline">CLAUDE_CODE_DISABLE_SHIP=1</code> を設定する</li>
+      </ul>
+      <h4>参考リンク</h4>
+      <ul>
+        <li><a href="https://code.claude.com/docs/ja/ship-command" target="_blank" rel="noopener">Claude Code ドキュメント — /ship</a></li>
+        <li><a href="https://code.claude.com/docs/en/ship-command-troubleshooting" target="_blank" rel="noopener">Claude Code ドキュメント — /ship のトラブルシューティング</a></li>
+        <li><a href="https://code.claude.com/docs/en/code-review-local" target="_blank" rel="noopener">Claude Code ドキュメント — /code-review（ローカルのコードレビュー）</a></li>
+        <li><a href="https://code.claude.com/docs/en/commands" target="_blank" rel="noopener">Claude Code ドキュメント — コマンド一覧</a></li>
       </ul>
     </section>
 

@@ -2627,3 +2627,112 @@ git push -u origin auto/overdue        # 自分の fork に push し、GitHub �
 * [Backlog.md — README「Working with AI agents」](https://github.com/MrLesk/Backlog.md#working-with-ai-agents)
 * [Backlog.md — CLI-INSTRUCTIONS.md](https://github.com/MrLesk/Backlog.md/blob/main/CLI-INSTRUCTIONS.md)
 * [Claude Code ドキュメント — ヘッドレスモード](https://code.claude.com/docs/en/headless)
+
+### 付録E：/ship — PR を出してからマージできる状態になるまでを Claude Code に任せる
+
+2章では「レビュー → PR 作成 → CI の確認 → レビューコメントへの対応」を、人がその都度 Claude に頼んで進めた。`/ship` は、このうち **PR を出してからマージできる状態になるまで** を1コマンドで引き受ける Claude Code の組み込みコマンド。マージだけは人が行う。
+
+#### E-1. /ship がやること
+
+| 段階 | 内容 |
+|------|------|
+| ① PR | 変更をコミットして push し、PR が無ければ作る |
+| ② レビュー | `/code-review` で自分の変更をレビューし、妥当な指摘を直す |
+| ③ 見張り | CI の失敗・main との競合・レビュアーのコメント・②の指摘に対応し、修正を push する。PR がマージかクローズされるまで、最長 **7日間** 続く |
+| ④ マージ | PR の準備ができたら **人がマージする** |
+
+* 見張りの間、Claude Code はマージ・承認・自動マージの有効化・force push にあたる `gh` / `git` コマンドをブロックする。ただしブランチの保護ルールで「他の人の承認なしにマージできる」状態だとマージに至る可能性があると公式ドキュメントも注意しているので、`main` には **レビュー必須のブランチ保護** を掛けておく
+* 見張りは `/tasks` に `/steward --tend` という名前のタスクとして表示される
+* `/ship` は確認なしで始まる。コミットと push の前に数秒だけ、`Esc` で取り消せる時間がある
+
+**使うための条件**
+
+* Claude Code **v2.1.330 以降**（`claude --version` で確認）、GitHub CLI 2.63 以降で `gh auth login` 済み、git 2.38 以降
+* GitHub のリモートがあるローカルの clone で、**ターミナルの CLI から** 実行する（クラウドのセッションには無い。Windows はネイティブでは見張りが動かないので WSL を使う）
+* 見張りの間は **セッションを開いたまま・PC をスリープさせず・PR のブランチをチェックアウトしたまま** にする。ターミナルを閉じると見張りは終わり、`claude --continue` で会話を再開しても見張りは戻らない
+
+#### E-2. 引数
+
+```
+/ship [effort レベル] [PR 番号または URL] [+bot 名]
+```
+
+| 引数 | 意味 |
+|------|------|
+| `low` 〜 `max` | ②のレビューの深さ（`low` / `medium` / `high` / `xhigh` / `max`。既定は `high`）。先頭に書く |
+| PR 番号・URL | 既存の PR を対象にする |
+| `+<bot 名>` | 指定した bot のコメントも読む（既定では、人のコメントと Claude の bot 以外の bot は読まない） |
+| `stop` | 見張りを止める（`/ship stop`） |
+
+* **draft PR と PR テンプレートには対応していない**。base ブランチを選ぶオプションも無い。これらが必要なときは、先に自分で PR を作ってから `/ship <PR 番号>` を実行する
+
+#### E-3. 試してみる — 2章のフローを /ship で回す
+
+2章と同じく自分の fork（`<自分のアカウント>/Backlog.md-handson`）で行う。
+
+1. **Issue を作ってブランチで実装する**（2-2・2-3 と同じ）
+
+```
+「タスク一覧の表示で、優先度が high のタスクに印を付けたい」という Issue を gh で作成して、対応するブランチを切って実装して
+```
+
+2. **PR を作る**。`Closes #<番号>` を PR 本文に入れたいので、PR は先に頼んで作る
+
+```
+Issue #<番号> を closes する PR を作成して
+```
+
+3. **/ship で見張りを始める**
+
+```
+/ship <PR 番号>
+```
+
+* Claude が `/code-review` でレビューし、妥当な指摘を直して push する。fork の Actions を有効にしていれば（[Backlog.md 環境](backlog-md.html) 7-2）既存の CI が走り、失敗すれば Claude がログを読んで直す
+* 承認モード（Section 1 3-4）が Default や Accept Edits だと、Claude は許可を求めるたびに止まって待つ。席を外すなら **Auto** にしておく（2026年8月14日以降に始めたセッションは既定で Auto）。Plan Mode では見張りが始まらない
+
+4. **ペアの人にレビューしてもらう**。PR にコメントが付くと、見張り中の Claude が読んで修正し、push してコメントに返信する
+
+* `/ship` が読むのは **自分と、そのリポジトリへの書き込み権限を持つ人** のコメントだけ。ペアの人のコメントを読ませるには、自分の fork の Settings → Collaborators でペアの人を追加しておく。追加していないと「1 comment not read (no write access, or a bot that you haven't named)」と表示され、そのコメントは読まれない
+
+5. **マージする**（人）。内容を確認し、GitHub の画面か `gh pr merge` でマージすると、見張りは自動で終わる
+
+```bash
+gh pr merge <PR 番号> --merge
+```
+
+#### E-4. /steward — 見張りだけを始める
+
+`/steward` は `/ship` の①②（コミット・push・PR 作成・レビュー）を飛ばし、③の見張りだけを始める。
+
+* すでに出してある自分の PR を見張らせたいとき
+* 見張りが途中で止まったとき（ターミナルを閉じた、7日たった など）に再開するとき
+
+```
+/steward <PR 番号>
+```
+
+* 組織が管理するクラウドの「PR Steward」とは別物。`/steward` は自分のセッションの中で動き、自分の利用枠を使う
+
+#### E-5. 見張りが止まるとき・注意点
+
+| 止まるきっかけ | 補足 |
+|----------------|------|
+| PR がマージ・クローズされた | 通常の終わり方 |
+| 7日たった | 続けるなら `/steward` で再開する |
+| `/ship stop`・`/steward stop`、または `Esc` / `Ctrl+C` | `Esc` / `Ctrl+C` は1回で確認なしに止まる |
+| ブランチの切り替え、git の設定変更 | 見張り中は別のブランチで作業しない。並行作業は worktree（付録B）で |
+| `/clear`・`/resume`・`/branch`、`/loop` の開始 | 同じセッションで別の作業を始めると止まる |
+| エラー、許可の拒否、利用上限 | 原因を直して `/steward` で再開する |
+
+* **ハンズオンが終わったら `/ship stop` で止める**。見張りは最長7日続き、その間も利用枠を使う
+* **PR のコメントは信頼できない入力**。書き込み権限を持つ人のコメントしか読まないのはそのため。bot のコメントを読ませる `+<bot 名>` は、信頼できる bot にだけ使う
+* **マージは人の仕事**として残す。`main` のブランチ保護（レビュー必須）を掛け、自動マージは有効にしない
+* チームで使わせたくない場合は、managed settings の `skillOverrides` で `"ship-local": "off"`・`"steward": "off"` にするか、環境変数 `CLAUDE_CODE_DISABLE_SHIP=1` を設定する
+
+##### 参考リンク
+
+* [Claude Code ドキュメント — /ship](https://code.claude.com/docs/ja/ship-command)
+* [Claude Code ドキュメント — /ship のトラブルシューティング](https://code.claude.com/docs/en/ship-command-troubleshooting)
+* [Claude Code ドキュメント — /code-review（ローカルのコードレビュー）](https://code.claude.com/docs/en/code-review-local)
+* [Claude Code ドキュメント — コマンド一覧](https://code.claude.com/docs/en/commands)
