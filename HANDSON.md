@@ -1095,11 +1095,13 @@ custom-review/
 ```
 $ gh repo clone <自分のアカウント>/Backlog.md-handson
 $ cd Backlog.md-handson
+$ gh repo set-default <自分のアカウント>/Backlog.md-handson
 $ rm CLAUDE.md AGENTS.md   # 上流の運用ルール（下の注意を参照）を一度削除する
 $ claude
 ```
 
 * `gh repo clone` で fork を clone すると、`origin` が自分の fork、`upstream` が fork 元（`cl-y-arai/Backlog.md-handson`）に自動で設定される
+* `gh repo set-default` で、`gh pr` / `gh issue` の宛先を自分の fork に固定する。設定しないと、Claude Code が `gh pr create` を実行したときに PR の宛先が fork 元になることがある
 * 以降のステップ（機能追加・レビュー・修正）は、この **ローカルの clone を対象** に Claude Code で進める。**ローカルでは Bun を動かさないこと。** 動作確認とテストは 4-7 で push したあと、Codespace で行う
 * Section 1 の「ソースコード解析」と同じ題材なので、構造を把握済みならスムーズに改修へ入れる
 
@@ -1183,6 +1185,8 @@ $ claude
 
 * push 先の `origin` は自分の fork（`<自分のアカウント>/Backlog.md-handson`）。fork 元（`cl-y-arai/Backlog.md-handson`）への PR はこの章では作らない（PR を使ったチーム開発は Section 3 で行う）
 * ブランチ名・コミットメッセージは Claude に任せてもよい（「ブランチを切ってコミットし、自分の fork に push して」）
+
+> ⚠️ **GitHub の「Compare & pull request」は押さない**：push したあと GitHub で自分の fork を開くと、「Compare & pull request」ボタンが表示される。これを押すと、PR の宛先（base repository）が既定で fork 元の `cl-y-arai/Backlog.md-handson` になる。この章では PR は作らない。Section 3 で GitHub の画面から PR を作るときは、base repository を自分の fork（`<自分のアカウント>/Backlog.md-handson`）に切り替えてから作成する（fork 元は講師以外が PR を作れない設定にしてある）
 
 **Codespace で動作確認**：push したブランチを Codespace で動かして確認する（[backlog-md.html](backlog-md.html) で作った Codespace を開く）:
 
@@ -1864,7 +1868,8 @@ claude
 ```
 
 * fork は既定で **Issues が無効**。GitHub で自分の fork を開き、Settings → General → Features の **Issues** にチェックを入れておく
-* `gh repo set-default` で、`gh issue` / `gh pr` の対象を自分の fork に固定する（fork 元の `cl-y-arai/Backlog.md-handson` に向かないようにする）
+* `gh repo set-default` で、`gh issue` / `gh pr` の対象を自分の fork に固定する（fork 元の `cl-y-arai/Backlog.md-handson` に向かないようにする）。Section 2 の 4-1 で実行済みなら、もう一度実行しても問題ない
+* GitHub の画面から PR を作るときは、base repository が自分の fork になっていることを確認する（既定は fork 元）
 
 #### 2-2. gh で Issue を作成（5分）
 

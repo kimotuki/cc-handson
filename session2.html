@@ -541,10 +541,12 @@ allowed-tools: Read, Grep, Glob, Bash
       <p>改修の題材は <strong>Backlog.md</strong>（Section 1 のソースコード解析で使った、Markdown ベースのタスク管理ツール）。<a href="backlog-md.html">Backlog.md を GitHub Codespaces で動かす</a> の手順1 で作った <strong>自分の fork</strong> を、ローカルに clone して準備する（fork がまだなら先に作る）:</p>
 <pre>$ gh repo clone &lt;自分のアカウント&gt;/Backlog.md-handson
 $ cd Backlog.md-handson
+$ gh repo set-default &lt;自分のアカウント&gt;/Backlog.md-handson
 $ rm CLAUDE.md AGENTS.md   <span class="comment"># 上流の運用ルール（下の注意を参照）を一度削除する</span>
 $ claude</pre>
       <ul>
         <li><code class="inline">gh repo clone</code> で fork を clone すると、<code class="inline">origin</code> が自分の fork、<code class="inline">upstream</code> が fork 元（<code class="inline">cl-y-arai/Backlog.md-handson</code>）に自動で設定される</li>
+        <li><code class="inline">gh repo set-default</code> で、<code class="inline">gh pr</code> / <code class="inline">gh issue</code> の宛先を自分の fork に固定する。設定しないと、Claude Code が <code class="inline">gh pr create</code> を実行したときに PR の宛先が fork 元になることがある</li>
         <li>以降のステップ（機能追加・レビュー・修正）は、この <strong>ローカルの clone を対象</strong> に Claude Code で進める。<strong style="color:var(--warn);">ローカルでは Bun を動かさないこと。</strong>動作確認とテストは 4-7 で push したあと、Codespace で行う</li>
         <li>Section 1 の「ソースコード解析」と同じ題材なので、構造を把握済みならスムーズに改修へ入れる</li>
       </ul>
@@ -613,6 +615,10 @@ $ claude</pre>
         <li>push 先の <code class="inline">origin</code> は自分の fork（<code class="inline">&lt;自分のアカウント&gt;/Backlog.md-handson</code>）。fork 元（<code class="inline">cl-y-arai/Backlog.md-handson</code>）への PR はこの章では作らない（PR を使ったチーム開発は Section 3 で行う）</li>
         <li>ブランチ名・コミットメッセージは Claude に任せてもよい（「ブランチを切ってコミットし、自分の fork に push して」）</li>
       </ul>
+      <div class="callout warn">
+        <strong>⚠️ GitHub の「Compare &amp; pull request」は押さない</strong>
+        push したあと GitHub で自分の fork を開くと、「Compare &amp; pull request」ボタンが表示される。これを押すと、PR の宛先（base repository）が既定で fork 元の <code class="inline">cl-y-arai/Backlog.md-handson</code> になる。この章では PR は作らない。Section 3 で GitHub の画面から PR を作るときは、base repository を自分の fork（<code class="inline">&lt;自分のアカウント&gt;/Backlog.md-handson</code>）に切り替えてから作成する（fork 元は講師以外が PR を作れない設定にしてある）
+      </div>
       <p><strong>Codespace で動作確認</strong>：push したブランチを Codespace で動かして確認する（<a href="backlog-md.html">backlog-md.html</a> で作った Codespace を開く）:</p>
 <pre><span class="prompt">$</span> git fetch origin &amp;&amp; git checkout feature/i18n-[自分の名前]
 <span class="prompt">$</span> bun run test
